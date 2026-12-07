@@ -1,0 +1,6 @@
+{
+  "name": "Quản Lý Nhà Máy Hàn Ray ĐSTĐC (Rust)",
+  "description": "Hệ thống quản lý nhà máy hàn ray cố định FBW cho đường sắt tốc độ cao kèm mã nguồn dự án Rust (Axum + SQLx).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
