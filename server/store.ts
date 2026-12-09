@@ -122,6 +122,7 @@ export function createSeedState(): AppSnapshot {
   ];
 
   return {
+    personnel: [],
     machines: [
       {
         id: 'mac-plant-k1000',
@@ -360,7 +361,8 @@ export function getState(): AppSnapshot {
   try {
     if (fs.existsSync(DATA_FILE)) {
       const raw = fs.readFileSync(DATA_FILE, 'utf8');
-      cachedState = JSON.parse(raw) as AppSnapshot;
+      const storedState = JSON.parse(raw) as AppSnapshot;
+      cachedState = { ...storedState, personnel: storedState.personnel ?? [] };
       return cachedState;
     }
   } catch {

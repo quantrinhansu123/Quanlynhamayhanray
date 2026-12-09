@@ -1,8 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Code2,
-  Download,
+  ChevronDown,
+  ChevronRight,
+  Factory,
+  LockKeyhole,
+  Settings2,
   FileSpreadsheet,
   Flame,
   Layers,
@@ -12,9 +15,10 @@ import {
   RotateCcw,
   Tablet,
   TrainTrack,
+  Users,
   X,
 } from 'lucide-react';
-import type { AppSnapshot, CheckStatus, Project, RailSide } from './types/rail';
+import type { AppSnapshot, CheckStatus, PersonnelInput, Project, RailSide } from './types/rail';
 import { OverviewAndConfigView } from './components/OverviewAndConfigView';
 import { Yard25mView } from './components/Yard25mView';
 import { WeldingLogView } from './components/WeldingLogView';
@@ -22,39 +26,47 @@ import { InspectionIpadView } from './components/InspectionIpadView';
 import { BbntExportView } from './components/BbntExportView';
 import { LwrYardView } from './components/LwrYardView';
 import { InstallationView } from './components/InstallationView';
-import { RustProjectExplorer } from './components/RustProjectExplorer';
+import { PersonnelView } from './components/PersonnelView';
+import { ProjectFolderNavigation } from './components/ProjectFolderNavigation';
 
 type NavTab =
   | 'overview'
+  | 'settings'
   | 'yard25m'
   | 'welding'
   | 'qc'
   | 'bbnt'
   | 'lwr'
   | 'install'
-  | 'rust';
+  | 'personnel';
 
 const NAV_ITEMS: Array<{
   id: NavTab;
   label: string;
+  group: string;
   plantOnly?: boolean;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'overview', label: 'Tổng quan & Cấu hình', icon: LayoutDashboard },
-  { id: 'yard25m', label: '1. Bãi ray 25m (11 tầng)', plantOnly: true, icon: Layers },
-  { id: 'welding', label: '2. Hàn ray & Camera AI', plantOnly: true, icon: Flame },
-  { id: 'qc', label: '3. Nghiệm thu (iPad)', plantOnly: true, icon: Tablet },
-  { id: 'bbnt', label: '4. Xuất BBNT thanh LWR', plantOnly: true, icon: FileSpreadsheet },
-  { id: 'lwr', label: '5. Bãi ray hàn dài LWR', plantOnly: true, icon: TrainTrack },
-  { id: 'install', label: '6. Quản lý lắp đặt', plantOnly: true, icon: MapPin },
-  { id: 'rust', label: 'Mã nguồn Dự án Rust', icon: Code2 },
+  { id: 'overview', label: 'Tổng quan', group: 'Điều hành', icon: LayoutDashboard },
+  { id: 'personnel', label: 'Nhân sự', group: 'Điều hành', icon: Users },
+  { id: 'yard25m', label: 'Bãi ray 25 m', group: 'Sản xuất', plantOnly: true, icon: Layers },
+  { id: 'welding', label: 'Nhật ký hàn ray', group: 'Sản xuất', plantOnly: true, icon: Flame },
+  { id: 'qc', label: 'Nghiệm thu mối hàn', group: 'Chất lượng', plantOnly: true, icon: Tablet },
+  { id: 'bbnt', label: 'Biên bản nghiệm thu', group: 'Chất lượng', plantOnly: true, icon: FileSpreadsheet },
+  { id: 'lwr', label: 'Bãi ray dài LWR', group: 'Vận chuyển và lắp đặt', plantOnly: true, icon: TrainTrack },
+  { id: 'install', label: 'Lắp đặt trên tuyến', group: 'Vận chuyển và lắp đặt', plantOnly: true, icon: MapPin },
+  { id: 'settings', label: 'Cấu hình dự án', group: 'Quản trị', icon: Settings2 },
 ];
+
+const NAV_GROUPS = Array.from(new Set(NAV_ITEMS.map((item) => item.group)));
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [activeProjectId, setActiveProjectId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [entryShortcut, setEntryShortcut] = useState<{ weldBarId?: string; addInstallation?: boolean; addBar?: boolean }>({});
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mobileNavigation = useRef<HTMLDialogElement>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -76,6 +88,21 @@ export default function App() {
   useEffect(() => {
     loadState();
   }, [loadState]);
+
+  useEffect(() => {
+    const dialog = mobileNavigation.current;
+    if (mobileNavOpen && dialog && !dialog.open) dialog.showModal();
+    if (!mobileNavOpen && dialog?.open) dialog.close();
+  }, [mobileNavOpen]);
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMobileNavOpen(false);
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, []);
 
   const activeProject =
     snapshot?.projects.find((p) => p.id === activeProjectId) ?? snapshot?.projects[0];
@@ -242,146 +269,130 @@ export default function App() {
     );
   }
 
-  const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200">
-      <div className="px-5 py-4 border-b border-slate-200">
-        <div className="text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
-          Nhà Máy Hàn Ray ĐSTĐC
+  const sidebarContent = (projectSelectId: string, mobile = false) => (
+    <div className="workspace-sidebar flex h-full flex-col">
+      <div className="flex items-center gap-3 px-5 py-6">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
+          <Factory className="h-5 w-5" aria-hidden="true" />
         </div>
-        <div className="text-[11px] text-slate-500 mt-0.5">
-          FBW cố định · Dự án Rust
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-bold text-white">Nhà máy hàn ray</div>
+          <div className="text-xs text-slate-400">Đường sắt tốc độ cao</div>
         </div>
+        {mobile && (
+          <button type="button" onClick={() => setMobileNavOpen(false)} aria-label="Đóng menu điều hướng"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-white hover:bg-white/10">
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        )}
       </div>
 
-      {/* Bộ chọn Dự án */}
-      <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70">
-        <label className="block text-[11px] font-medium text-slate-500 mb-1">
-          Dự án đang thao tác
-        </label>
-        <select
-          value={activeProject.id}
-          onChange={(e) => {
-            setActiveProjectId(e.target.value);
-            setActiveTab('overview');
-          }}
-          className="w-full px-2.5 py-1.5 text-xs font-semibold text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
-        >
-          {snapshot.projects.map((p) => {
-            const m = snapshot.machines.find((mac) => mac.id === p.assignedMachineId);
-            const tag = m?.machineType === 'WeldingPlant' ? '[Nhà máy hàn ray]' : '[Di động]';
-            return (
-              <option key={p.id} value={p.id}>
-                {p.code} {tag}
-              </option>
-            );
-          })}
-        </select>
-        <p className="text-[11px] text-slate-500 mt-1.5 leading-snug line-clamp-2">
-          {activeProject.name}
-        </p>
+      <div className="mx-3 rounded-xl border border-white/10 bg-white/5 p-3">
+        <label htmlFor={projectSelectId} className="mb-1.5 block text-xs font-medium text-slate-400">Dự án hiện tại</label>
+        <div className="relative">
+          <select
+            id={projectSelectId}
+            value={activeProject.id}
+            onChange={(event) => {
+              setActiveProjectId(event.target.value);
+              setEntryShortcut({});
+              setActiveTab('overview');
+              setMobileNavOpen(false);
+              if (mobile) window.scrollTo(0, 0);
+            }}
+            className="w-full appearance-none rounded-lg border border-white/10 bg-slate-900 py-2 pl-3 pr-8 text-sm font-semibold text-white"
+          >
+            {snapshot.projects.map((project) => (
+              <option key={project.id} value={project.id}>{project.code}</option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-2.5 top-2.5 h-4 w-4 text-slate-400" aria-hidden="true" />
+        </div>
+        <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-slate-300">{activeProject.name}</p>
       </div>
 
-      {/* Menu điều hướng */}
-      <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const active = activeTab === item.id;
-          const locked = item.plantOnly && !isPlantModuleActive;
-
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setActiveTab(item.id);
-                setMobileNavOpen(false);
-              }}
-              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-xs rounded-md transition-colors text-left ${
-                active
-                  ? 'bg-blue-50 text-blue-800 font-semibold'
-                  : locked
-                    ? 'text-slate-400 hover:bg-slate-50'
-                    : 'text-slate-700 hover:bg-slate-100 font-medium'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2.5 min-w-0">
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </span>
-              {locked && <span className="text-[10px] font-mono text-slate-400 shrink-0">Khóa</span>}
-            </button>
-          );
-        })}
+      <nav aria-label="Phân hệ nhà máy" className="flex-1 space-y-4 overflow-y-auto p-3 pt-5">
+        {NAV_GROUPS.map((group) => (
+          <div key={group}>
+            <p className="mb-1.5 px-3 text-xs font-semibold text-slate-400">{group}</p>
+            <div className="space-y-0.5">
+              {NAV_ITEMS.filter((item) => item.group === group).map(({ id, label, icon: Icon, plantOnly }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={activeTab === id ? 'page' : undefined}
+                  onClick={() => {
+                    setActiveTab(id);
+                    if (id !== activeTab) setEntryShortcut({});
+                    setMobileNavOpen(false);
+                    if (mobile && id !== activeTab) window.scrollTo(0, 0);
+                  }}
+                  className="workspace-nav-item"
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">{label}</span>
+                  {plantOnly && !isPlantModuleActive && <LockKeyhole className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-label="Chưa kích hoạt" />}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
       </nav>
-
-      {/* Khôi phục dữ liệu mẫu */}
-      <div className="p-3 border-t border-slate-200">
-        <button
-          type="button"
-          onClick={handleResetDemo}
-          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
-        >
-          <RotateCcw className="w-3.5 h-3.5" /> Khôi phục dữ liệu mẫu
-        </button>
-      </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="workspace-shell min-h-screen flex">
       {/* Sidebar desktop 256px */}
-      <aside className="no-print hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
-        {sidebarContent}
+      <aside className="no-print hidden lg:block w-[248px] shrink-0 sticky top-0 h-dvh">
+        {sidebarContent('project-select')}
       </aside>
 
       {/* Drawer mobile */}
-      {mobileNavOpen && (
-        <div className="no-print fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-72 max-w-[85vw] h-full shadow-xl">{sidebarContent}</div>
-          <div
-            className="flex-1 bg-slate-900/40"
-            onClick={() => setMobileNavOpen(false)}
-          />
-        </div>
-      )}
+      <dialog
+        id="mobile-navigation"
+        ref={mobileNavigation}
+        aria-label="Điều hướng nhà máy"
+        className="workspace-mobile-nav no-print fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none bg-transparent lg:hidden"
+        onClose={() => setMobileNavOpen(false)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setMobileNavOpen(false);
+        }}
+      >
+        <div className="h-full w-80 max-w-[90vw] shadow-xl">{sidebarContent('mobile-project-select', true)}</div>
+      </dialog>
 
       {/* Vùng nội dung chính */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar Contract: Breadcrumb bên trái — 1 hành động chính bên phải */}
-        <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="no-print workspace-topbar sticky top-0 z-30 flex min-h-14 items-center justify-between gap-3 px-4 sm:px-7">
+          <div className="flex min-w-0 items-center gap-2.5 text-xs font-medium text-slate-500 sm:text-sm">
             <button
               type="button"
-              onClick={() => setMobileNavOpen((v) => !v)}
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-md"
+              onClick={() => setMobileNavOpen((open) => !open)}
+              className="-ml-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 text-slate-700 hover:bg-slate-100 lg:hidden"
               aria-label="Mở menu điều hướng"
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-navigation"
             >
-              {mobileNavOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              <Menu className="h-5 w-5" aria-hidden="true" />
+              <span>Menu</span>
             </button>
-            <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
-              <span className="text-slate-500 font-mono whitespace-nowrap shrink-0">
-                {activeProject.code}
-              </span>
-              <span className="text-slate-300">/</span>
-              <h1 className="font-semibold text-slate-900 truncate">
-                {currentNav?.label}
-              </h1>
-            </div>
+            <span className="shrink-0 font-mono">{activeProject.code}</span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+            <span className="truncate">{currentNav?.group}</span>
           </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <a
-              href="/api/rust-project/download-zip"
-              download="rust-rail-welding.zip"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Tải dự án Rust (.zip)
-            </a>
+          <div className="hidden items-center gap-2 text-xs font-medium text-slate-600 sm:flex">
+            <span className={`h-2 w-2 rounded-full ${isPlantModuleActive ? 'bg-emerald-500' : 'bg-amber-500'}`} aria-hidden="true" />
+            {isPlantModuleActive ? 'Nhà máy FBW đã kích hoạt' : 'Nhà máy FBW chưa kích hoạt'}
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1360px] w-full mx-auto">
+        <main className="workspace-content mx-auto w-full max-w-[1480px] flex-1 px-4 py-5 sm:px-7 sm:py-7">
+          <ProjectFolderNavigation />
+          <div className="no-print mb-6">
+            <h1 className="text-[1.65rem] font-bold tracking-tight text-slate-950 sm:text-3xl">{currentNav?.label}</h1>
+            <p className="mt-1 text-sm text-slate-500">{activeProject.name}</p>
+          </div>
           {/* Nếu dự án đang gán máy di động và người dùng mở phân hệ Nhà máy hàn ray */}
           {currentNav?.plantOnly && !isPlantModuleActive ? (
             <div className="bg-white border border-slate-200 rounded-lg p-8 max-w-2xl mx-auto text-center space-y-4">
@@ -395,12 +406,12 @@ export default function App() {
                 Theo quy tắc Mục 4, dự án hiện đang được gán thiết bị{' '}
                 <strong>{assignedMachine?.name}</strong> (máy hàn di động kẹp bụng ray). Để chạy theo
                 quy trình 6 phân hệ Nhà máy hàn ray cố định FBW, hãy gán máy thuộc danh sách{' '}
-                <strong>“Nhà máy hàn ray”</strong> ở mục Tổng quan & Cấu hình.
+                <strong>“Nhà máy hàn ray”</strong> ở mục Cấu hình dự án.
               </p>
               <div className="flex items-center justify-center gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('overview')}
+                  onClick={() => setActiveTab('settings')}
                   className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors"
                 >
                   Đi tới cấu hình gán máy hàn
@@ -409,14 +420,27 @@ export default function App() {
             </div>
           ) : (
             <>
-              {activeTab === 'overview' && (
+              {(activeTab === 'overview' || activeTab === 'settings') && (
                 <OverviewAndConfigView
+                  mode={activeTab}
                   snapshot={snapshot}
                   activeProject={activeProject}
                   onAssignMachine={handleAssignMachine}
                   onSaveConfig={handleSaveConfig}
                   onNavigateTab={(tab) => setActiveTab(tab as NavTab)}
                 />
+              )}
+              {activeTab === 'settings' && (
+                <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
+                  <h2 className="text-sm font-semibold text-slate-900">Dữ liệu mẫu</h2>
+                  <button
+                    type="button"
+                    onClick={handleResetDemo}
+                    className="mt-3 inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50"
+                  >
+                    <RotateCcw className="h-4 w-4" /> Khôi phục dữ liệu mẫu
+                  </button>
+                </section>
               )}
               {activeTab === 'yard25m' && (
                 <Yard25mView
@@ -428,6 +452,8 @@ export default function App() {
               )}
               {activeTab === 'welding' && (
                 <WeldingLogView
+                  initialManualBarId={entryShortcut.weldBarId}
+                  focusCreateBar={entryShortcut.addBar}
                   snapshot={snapshot}
                   activeProject={activeProject}
                   onCreateLwr={handleCreateLwr}
@@ -443,10 +469,21 @@ export default function App() {
                 />
               )}
               {activeTab === 'bbnt' && (
-                <BbntExportView snapshot={snapshot} activeProject={activeProject} />
+                <BbntExportView snapshot={snapshot} activeProject={activeProject} onAddWeld={(barId) => {
+                  setEntryShortcut({ weldBarId: barId });
+                  setActiveTab('welding');
+                }} />
               )}
               {activeTab === 'lwr' && (
                 <LwrYardView
+                  onAddBar={() => {
+                    setEntryShortcut({ addBar: true });
+                    setActiveTab('welding');
+                  }}
+                  onAddInstallation={() => {
+                    setEntryShortcut({ addInstallation: true });
+                    setActiveTab('install');
+                  }}
                   snapshot={snapshot}
                   activeProject={activeProject}
                   onTransferLwr={handleTransferLwr}
@@ -454,12 +491,22 @@ export default function App() {
               )}
               {activeTab === 'install' && (
                 <InstallationView
+                  initiallyAdding={entryShortcut.addInstallation}
                   snapshot={snapshot}
                   activeProject={activeProject}
                   onCreateInstallation={handleCreateInstallation}
                 />
               )}
-              {activeTab === 'rust' && <RustProjectExplorer />}
+              {activeTab === 'personnel' && (
+                <PersonnelView
+                  key={activeProject.id}
+                  projectName={activeProject.name}
+                  personnel={snapshot.personnel.filter((person) => person.projectId === activeProject.id)}
+                  onAdd={async (person: PersonnelInput) => {
+                    await apiPost(`/api/projects/${activeProject.id}/personnel`, person);
+                  }}
+                />
+              )}
             </>
           )}
         </main>

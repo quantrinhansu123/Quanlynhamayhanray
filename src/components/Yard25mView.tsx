@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, Check } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import {
   calculateYardCapacity,
   getCurrentTopTier,
@@ -33,7 +33,7 @@ export const Yard25mView: React.FC<Yard25mViewProps> = ({
   const [selectedYardId, setSelectedYardId] = useState<string>(yards[0]?.id ?? '');
   const activeYard = yards.find((y) => y.id === selectedYardId) ?? yards[0];
 
-  const [movementType, setMovementType] = useState<'Inbound' | 'FeedToLine'>('Inbound');
+  const [movementType, setMovementType] = useState<'Inbound' | 'FeedToLine' | null>(null);
   const [quantity, setQuantity] = useState<number>(20);
   const [referenceNote, setReferenceNote] = useState<string>('');
   const [operatorName, setOperatorName] = useState<string>('Phạm Đức Anh');
@@ -51,7 +51,7 @@ export const Yard25mView: React.FC<Yard25mViewProps> = ({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!activeYard) return;
+    if (!activeYard || !movementType || submitting) return;
     setErrorMsg(null);
     setSubmitting(true);
     try {
@@ -62,6 +62,7 @@ export const Yard25mView: React.FC<Yard25mViewProps> = ({
         operatorName,
       });
       setReferenceNote('');
+      setMovementType(null);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Lỗi cập nhật kho bãi');
     } finally {
@@ -191,160 +192,157 @@ export const Yard25mView: React.FC<Yard25mViewProps> = ({
       )}
 
       {/* Nhập / Xuất LIFO & Sổ theo dõi */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5">
-          <h3 className="text-sm font-semibold text-slate-900">
-            Cập nhật Nhập / Xuất bãi {activeYard?.code}
-          </h3>
-          <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-            Quy trình lấy ray thực tế: cẩu trục nam châm lấy ray theo thứ tự <strong>LIFO từ tầng trên cùng xuống</strong> để đảm bảo ổn định đống ray 11 tầng. Khi hàn tự động, hệ thống cũng trừ trực tiếp từ bãi đang cấp.
-          </p>
+      <div className="space-y-6">
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md mt-4">
-            <button
-              type="button"
-              onClick={() => setMovementType('Inbound')}
-              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-xs font-semibold rounded transition-colors ${
-                movementType === 'Inbound'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <ArrowDownToLine className="w-3.5 h-3.5" /> Nhập ray 25m về bãi
-            </button>
-            <button
-              type="button"
-              onClick={() => setMovementType('FeedToLine')}
-              className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2 text-xs font-semibold rounded transition-colors ${
-                movementType === 'FeedToLine'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <ArrowUpFromLine className="w-3.5 h-3.5" /> Cấp dây chuyền hàn
-            </button>
-          </div>
+        {([
+          { type: 'Inbound', title: 'Nhật ký nhập bãi ray 25m', action: 'Thêm phiếu nhập' },
+          { type: 'FeedToLine', title: 'Nhật ký cấp ray cho dây chuyền', action: 'Thêm phiếu cấp dây chuyền' },
+        ] as const).map(({ type, title, action }) => {
+          const rows = yardMovements.filter((movement) => movement.movementType === type);
+          const isFormOpen = movementType === type;
 
-          <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Số lượng (thanh 25m)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={quantity}
-                  onChange={(e) => setQuantity(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
-                />
+          return (
+            <section key={type} className="bg-white border border-slate-200 rounded-lg p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+                  <p className="text-xs text-slate-500">{rows.length} phiếu</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={!activeYard || submitting}
+                  aria-expanded={isFormOpen}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setReferenceNote('');
+                    setMovementType(isFormOpen ? null : type);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{isFormOpen ? 'Đóng form' : 'Thêm mới'}</span>
+                  {!isFormOpen && <span className="sr-only"> · {action}</span>}
+                </button>
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Người phụ trách
-                </label>
-                <input
-                  type="text"
-                  value={operatorName}
-                  onChange={(e) => setOperatorName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
-                />
+
+              {isFormOpen && (
+                <form onSubmit={handleSubmit} className="mt-4 space-y-3 rounded-md border border-slate-200 bg-slate-50 p-4">
+                  <p className="text-xs font-medium text-slate-700">Bãi thực hiện: {activeYard?.code}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Số lượng (thanh 25m)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={quantity}
+                        onChange={(e) => setQuantity(Number(e.target.value))}
+                        className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Người phụ trách
+                      </label>
+                      <input
+                        type="text"
+                        value={operatorName}
+                        onChange={(e) => setOperatorName(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Chứng từ / Ghi chú lô ray
+                    </label>
+                    <input
+                      type="text"
+                      placeholder={
+                        movementType === 'Inbound'
+                          ? 'Ví dụ: Nhập lô CO/CQ đợt 6 — Ray 60E1'
+                          : 'Ví dụ: Cấp dây chuyền hàn thanh LWR-500-2026-0006'
+                      }
+                      value={referenceNote}
+                      onChange={(e) => setReferenceNote(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
+                    />
+                  </div>
+
+                  {errorMsg && <p className="text-xs text-red-700 font-medium">{errorMsg}</p>}
+
+                  <button
+                    type="submit"
+                    disabled={submitting || !activeYard}
+                    className="w-full py-2.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors disabled:opacity-60"
+                  >
+                    {submitting
+                      ? 'Đang ghi sổ...'
+                      : movementType === 'Inbound'
+                        ? `Xác nhận nhập +${quantity} thanh vào ${activeYard?.code ?? ''}`
+                        : `Xác nhận xuất −${quantity} thanh từ ${activeYard?.code ?? ''} (LIFO)`}
+                  </button>
+                  <button type="button" disabled={submitting} onClick={() => setMovementType(null)} className="text-xs text-slate-600">Hủy</button>
+                </form>
+              )}
+
+              <div className="mt-3 overflow-x-auto">
+                <table role="table" className="responsive-table w-full text-left border-collapse">
+                  <thead role="rowgroup">
+                    <tr role="row" className="border-b border-slate-200 text-xs font-medium text-slate-500">
+                      <th role="columnheader" className="py-2 pr-3">Thời gian</th>
+                      <th role="columnheader" className="py-2 pr-3">Bãi</th>
+                      <th role="columnheader" className="py-2 pr-3">Loại</th>
+                      <th role="columnheader" className="py-2 pr-3 text-right">Số thanh</th>
+                      <th role="columnheader" className="py-2 pr-3 text-right">Tầng</th>
+                      <th role="columnheader" className="py-2">Diễn giải</th>
+                    </tr>
+                  </thead>
+                  <tbody role="rowgroup" className="divide-y divide-slate-100 text-xs">
+                    {rows.length === 0 && (
+                      <tr role="row"><td colSpan={6} className="py-3 text-slate-500">Chưa có dữ liệu.</td></tr>
+                    )}
+                    {rows.map((mov) => (
+                      <tr role="row" key={mov.id} className="hover:bg-slate-50">
+                        <td role="cell" data-label="Th?i gian" className="py-2.5 pr-3 font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                          {new Date(mov.createdAt).toLocaleString('vi-VN', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </td>
+                        <td role="cell" data-label="B?i" className="py-2.5 pr-3 font-mono font-semibold text-slate-800 whitespace-nowrap">
+                          {mov.yardCode}
+                        </td>
+                        <td role="cell" data-label="Lo?i" className="py-2.5 pr-3 whitespace-nowrap">
+                          <span
+                            className={
+                              mov.movementType === 'Inbound'
+                                ? 'font-medium text-emerald-700'
+                                : 'font-medium text-amber-700'
+                            }
+                          >
+                            {mov.movementType === 'Inbound' ? 'Nhập bãi' : 'Cấp dây chuyền'}
+                          </span>
+                        </td>
+                        <td role="cell" data-label="S? thanh" className="py-2.5 pr-3 font-mono tabular-nums text-right font-semibold text-slate-900">
+                          {mov.movementType === 'Inbound' ? `+${mov.quantity}` : `−${mov.quantity}`}
+                        </td>
+                        <td role="cell" data-label="T?ng" className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-600">
+                          T{mov.topTierAffected}
+                        </td>
+                        <td role="cell" data-label="Di?n gi?i" data-wide className="py-2.5 text-slate-600">{mov.referenceNote}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Chứng từ / Ghi chú lô ray
-              </label>
-              <input
-                type="text"
-                placeholder={
-                  movementType === 'Inbound'
-                    ? 'Ví dụ: Nhập lô CO/CQ đợt 6 — Ray 60E1'
-                    : 'Ví dụ: Cấp dây chuyền hàn thanh LWR-500-2026-0006'
-                }
-                value={referenceNote}
-                onChange={(e) => setReferenceNote(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-blue-600"
-              />
-            </div>
-
-            {errorMsg && <p className="text-xs text-red-700 font-medium">{errorMsg}</p>}
-
-            <button
-              type="submit"
-              disabled={submitting || !activeYard}
-              className="w-full py-2.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors disabled:opacity-60"
-            >
-              {submitting
-                ? 'Đang ghi sổ...'
-                : movementType === 'Inbound'
-                  ? `Xác nhận nhập +${quantity} thanh vào ${activeYard?.code ?? ''}`
-                  : `Xác nhận xuất −${quantity} thanh từ ${activeYard?.code ?? ''} (LIFO)`}
-            </button>
-          </form>
-        </section>
-
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5">
-          <div className="flex items-baseline justify-between pb-3 border-b border-slate-100">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Nhật ký xuất nhập bãi ray 25m
-            </h3>
-            <span className="text-xs font-mono text-slate-500 tabular-nums">
-              {yardMovements.length} phiếu
-            </span>
-          </div>
-
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
-                  <th className="py-2 pr-3">Thời gian</th>
-                  <th className="py-2 pr-3">Bãi</th>
-                  <th className="py-2 pr-3">Loại</th>
-                  <th className="py-2 pr-3 text-right">Số thanh</th>
-                  <th className="py-2 pr-3 text-right">Tầng</th>
-                  <th className="py-2">Diễn giải</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {yardMovements.slice(0, 10).map((mov) => (
-                  <tr key={mov.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 pr-3 font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                      {new Date(mov.createdAt).toLocaleString('vi-VN', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </td>
-                    <td className="py-2.5 pr-3 font-mono font-semibold text-slate-800 whitespace-nowrap">
-                      {mov.yardCode}
-                    </td>
-                    <td className="py-2.5 pr-3 whitespace-nowrap">
-                      <span
-                        className={
-                          mov.movementType === 'Inbound'
-                            ? 'font-medium text-emerald-700'
-                            : 'font-medium text-amber-700'
-                        }
-                      >
-                        {mov.movementType === 'Inbound' ? 'Nhập bãi' : 'Cấp dây chuyền'}
-                      </span>
-                    </td>
-                    <td className="py-2.5 pr-3 font-mono tabular-nums text-right font-semibold text-slate-900">
-                      {mov.movementType === 'Inbound' ? `+${mov.quantity}` : `−${mov.quantity}`}
-                    </td>
-                    <td className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-600">
-                      T{mov.topTierAffected}
-                    </td>
-                    <td className="py-2.5 text-slate-600">{mov.referenceNote}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+            </section>
+          );
+        })}
       </div>
     </div>
   );

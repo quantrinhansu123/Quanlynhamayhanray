@@ -118,7 +118,7 @@ export const InspectionIpadView: React.FC<InspectionIpadViewProps> = ({
 
       {/* Bộ lọc trạng thái */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-200/70 p-1">
           <button
             type="button"
             onClick={() => setFilterMode('pending')}
@@ -221,10 +221,13 @@ export const InspectionIpadView: React.FC<InspectionIpadViewProps> = ({
                   </div>
                 </div>
 
-                {/* 2 hàng nút chạm lớn iPad: Độ thẳng & Siêu âm */}
-                <div className="space-y-3">
+                <details>
+                  <summary className="cursor-pointer rounded-md bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700">
+                    {bothPass ? 'Cập nhật kết quả nghiệm thu' : 'Thêm kết quả nghiệm thu'}
+                  </summary>
+                  <div className="mt-3 space-y-3">
                   {/* Hạng mục 1: Độ thẳng */}
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold text-slate-900">1. Độ thẳng mối hàn</p>
                       <p className="text-xs text-slate-500 font-mono tabular-nums">
@@ -272,7 +275,7 @@ export const InspectionIpadView: React.FC<InspectionIpadViewProps> = ({
                   </div>
 
                   {/* Hạng mục 2: Siêu âm */}
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold text-slate-900">2. Siêu âm (NDT)</p>
                       <p className="text-xs text-slate-500">
@@ -307,6 +310,8 @@ export const InspectionIpadView: React.FC<InspectionIpadViewProps> = ({
                     </div>
                   </div>
                 </div>
+
+                </details>
 
                 {/* Nút chạm nhanh đạt cả 2 hạng mục */}
                 {!bothPass && (

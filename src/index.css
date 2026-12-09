@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -38,5 +38,153 @@
     margin: 0 !important;
     padding: 0 !important;
     max-width: 100% !important;
+  }
+}
+
+@media screen {
+  .workspace-shell { background: #f4f6fa; }
+
+  .workspace-sidebar {
+    background: #0e1729;
+    color: #cbd5e1;
+  }
+
+  .workspace-nav-item {
+    display: flex;
+    min-height: 37px;
+    width: 100%;
+    align-items: center;
+    gap: 10px;
+    border-radius: 8px;
+    padding: 7px 12px;
+    color: #cbd5e1;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    transition: background-color 150ms, color 150ms;
+  }
+
+  .workspace-nav-item:hover { background: #1e2b43; color: #fff; }
+  .workspace-nav-item[aria-current="page"] { background: #244a86; color: #fff; }
+
+  .workspace-topbar {
+    background: #fff;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .workspace-content section.bg-white,
+  .dashboard-metric {
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  }
+
+  .dashboard-metric { transition: border-color 150ms, box-shadow 150ms; }
+  .dashboard-metric:hover { border-color: #93b5f4; box-shadow: 0 4px 12px rgb(15 23 42 / 7%); }
+
+  .workspace-content :is(button, a, input, select, summary):focus-visible,
+  .workspace-sidebar :is(button, select):focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+  }
+
+  .workspace-content table thead {
+    background: #f4f7fb;
+    white-space: nowrap;
+  }
+
+  .workspace-content table :is(th, td):first-child { padding-left: 12px; }
+  .workspace-content table :is(th, td):last-child { padding-right: 12px; }
+  .workspace-content table th { font-weight: 600; }
+
+  .workspace-mobile-nav::backdrop { background: rgb(15 23 42 / 60%); }
+  html:has(.workspace-mobile-nav[open]) { overflow: hidden; }
+}
+
+@media screen and (max-width: 63.999rem) {
+  .workspace-mobile-nav .workspace-nav-item,
+  .workspace-mobile-nav select {
+    min-height: 44px;
+    font-size: 0.875rem;
+  }
+
+  .workspace-mobile-nav nav { overscroll-behavior-y: contain; }
+}
+
+@media screen and (max-width: 47.999rem) {
+  .workspace-content { overflow-wrap: anywhere; }
+
+  .workspace-content :is(button, summary),
+  .workspace-content nav a {
+    min-height: 44px;
+  }
+
+  .workspace-content button {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .workspace-content :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]), select, textarea),
+  .workspace-mobile-nav select {
+    max-width: 100%;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .workspace-content .responsive-table {
+    display: block;
+    position: relative;
+    border: 0;
+    font-size: 0.875rem;
+  }
+
+  .responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .responsive-table tbody {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .workspace-content .responsive-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0.875rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #f8fafc;
+  }
+
+  .workspace-content .responsive-table tbody td {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .responsive-table td[data-label]::before {
+    display: block;
+    margin-bottom: 0.2rem;
+    color: #475569;
+    font-family: var(--font-sans);
+    font-weight: 500;
+    font-size: 0.75rem;
+    content: attr(data-label);
+  }
+
+  .responsive-table td:is([data-wide], [colspan]) { grid-column: 1 / -1; }
+}
+
+@media screen and (max-width: 23rem) {
+  .workspace-content .workspace-form-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

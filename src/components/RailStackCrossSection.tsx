@@ -115,7 +115,8 @@ export const RailStackCrossSection: React.FC<RailStackCrossSectionProps> = ({
         </div>
       </div>
 
-      <div className="mt-4 overflow-x-auto">
+      <p className="mt-3 text-xs text-slate-600 sm:hidden">Vuốt ngang để xem toàn bộ mặt cắt.</p>
+      <div className="mt-2 overflow-x-auto sm:mt-4" tabIndex={0} role="region" aria-label={`Mặt cắt ${sectionLabel}`}>
         <svg
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
           className="w-full h-auto min-w-[640px]"

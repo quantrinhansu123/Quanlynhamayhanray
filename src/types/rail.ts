@@ -139,7 +139,19 @@ export interface InstallationRecord {
   installedAt: string;
 }
 
+export interface PersonnelInput {
+  employeeCode: string;
+  fullName: string;
+  role: string;
+}
+
+export interface PersonnelRecord extends PersonnelInput {
+  id: string;
+  projectId: string;
+}
+
 export interface AppSnapshot {
+  personnel: PersonnelRecord[];
   machines: WeldingMachine[];
   projects: Project[];
   yards25m: Yard25m[];

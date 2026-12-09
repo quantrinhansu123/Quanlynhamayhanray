@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Check, Save, Settings2, Sliders } from 'lucide-react';
+import { ArrowRight, Check, ClipboardCheck, Layers, MapPin, Plus, Save, Settings2, Sliders, TrainTrack } from 'lucide-react';
 import {
   calculateYardCapacity,
   weldsPerLwr,
@@ -8,6 +8,7 @@ import {
 } from '../types/rail';
 
 interface OverviewAndConfigViewProps {
+  mode: 'overview' | 'settings';
   snapshot: AppSnapshot;
   activeProject: Project;
   onAssignMachine: (projectId: string, machineId: string) => Promise<void>;
@@ -19,7 +20,7 @@ interface OverviewAndConfigViewProps {
 }
 
 const PROCESS_STAGES = [
-  { step: '01', name: 'Bãi chứa ray 25m', managed: true, note: 'Xếp 11 tầng, quản lý ra vào', tab: 'yard25m' },
+  { step: '01', name: 'Bãi chứa ray 25 m', managed: true, note: 'Theo dõi tồn kho và nhập, cấp ray', tab: 'yard25m' },
   { step: '02', name: 'Mài tiếp xúc tự động', managed: false, note: 'Tự động — bỏ qua quản lý', tab: null },
   { step: '03', name: 'Máy hàn cố định FBW', managed: true, note: 'Kẹp nấm & đế ray + Camera AI', tab: 'welding' },
   { step: '04', name: 'Mài thô tự động', managed: false, note: 'Tự động — bỏ qua quản lý', tab: null },
@@ -31,6 +32,7 @@ const PROCESS_STAGES = [
 ];
 
 export const OverviewAndConfigView: React.FC<OverviewAndConfigViewProps> = ({
+  mode,
   snapshot,
   activeProject,
   onAssignMachine,
@@ -63,9 +65,15 @@ export const OverviewAndConfigView: React.FC<OverviewAndConfigViewProps> = ({
   const passedWelds = projectWelds.filter(
     (w) => w.straightnessStatus === 'Pass' && w.ultrasonicStatus === 'Pass'
   ).length;
-  const installedCount = snapshot.installations.filter(
-    (i) => i.projectId === activeProject.id
-  ).length;
+  const installed = snapshot.installations.filter((entry) => entry.projectId === activeProject.id);
+  const installedLength = installed.reduce((total, entry) => total + entry.lengthM, 0);
+  const format = (value: number) => value.toLocaleString('vi-VN');
+  const metrics = [
+    { label: 'Tồn bãi ray 25 m', value: totalStock25m, unit: 'thanh', detail: projectYards25.length + ' bãi đang quản lý', icon: Layers, tone: 'bg-blue-50 text-blue-700', tab: 'yard25m' },
+    { label: 'Mối hàn đạt nghiệm thu', value: passedWelds, unit: 'mối', detail: 'Trên ' + format(projectWelds.length) + ' mối đã ghi nhận', icon: ClipboardCheck, tone: 'bg-emerald-50 text-emerald-700', tab: 'qc' },
+    { label: 'Thanh ray dài LWR', value: projectBars.length, unit: 'thanh', detail: projectBars.filter((bar) => bar.status === 'StoredInYard').length + ' thanh đang lưu bãi', icon: TrainTrack, tone: 'bg-indigo-50 text-indigo-700', tab: 'lwr' },
+    { label: 'Đã lắp đặt trên tuyến', value: installed.length, unit: 'thanh', detail: format(installedLength) + ' m ray đơn', icon: MapPin, tone: 'bg-amber-50 text-amber-700', tab: 'install' },
+  ];
 
   const previewCap25 = calculateYardCapacity(form.yard25mBaseCount, form.yard25mTiers);
   const previewCapLwr = calculateYardCapacity(form.yardLwrBaseCount, form.yardLwrTiers);
@@ -83,115 +91,87 @@ export const OverviewAndConfigView: React.FC<OverviewAndConfigViewProps> = ({
     }
   }
 
-  return (
-    <div className="space-y-6">
-      {/* KPI tổng hợp dự án */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500">Tồn bãi ray 25m</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums font-mono">
-            {totalStock25m.toLocaleString('vi-VN')}
-            <span className="text-sm font-normal text-slate-500 ml-1">
-              / {activeProject.designRail25mQty.toLocaleString('vi-VN')} thanh
-            </span>
-          </p>
-          <p className="text-xs text-slate-500 mt-1 tabular-nums">
-            {(totalStock25m * 25).toLocaleString('vi-VN')} m dài · {projectYards25.length} bãi chứa
-          </p>
+  if (mode === 'overview') {
+    return (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+          {metrics.map(({ label, value, unit, detail, icon: Icon, tone, tab }) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => onNavigateTab(tab)}
+              className="dashboard-metric rounded-xl border border-slate-200 bg-white p-4 text-left"
+            >
+              <div className="flex items-center justify-between">
+                <span className={'inline-flex rounded-lg p-2 ' + tone}><Icon className="h-4 w-4" aria-hidden="true" /></span>
+                <ArrowRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
+              </div>
+              <p className="mt-3 text-sm font-semibold text-slate-700">{label}</p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-slate-950 tabular-nums">
+                {format(value)} <span className="text-sm font-medium text-slate-500">{unit}</span>
+              </p>
+              <p className="mt-1 text-xs text-slate-500">{detail}</p>
+            </button>
+          ))}
         </div>
-
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500">Mối hàn FBW cố định</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums font-mono">
-            {passedWelds}
-            <span className="text-sm font-normal text-slate-500 ml-1">
-              / {projectWelds.length} mối đạt
-            </span>
-          </p>
-          <p className="text-xs text-slate-500 mt-1 tabular-nums">
-            Chuẩn {activeProject.config.lwrLengthM}m = {weldsPerLwr(activeProject.config.lwrLengthM)} mối / thanh LWR
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500">Thanh ray dài LWR</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums font-mono">
-            {projectBars.length}
-            <span className="text-sm font-normal text-slate-500 ml-1">thanh</span>
-          </p>
-          <p className="text-xs text-slate-500 mt-1 tabular-nums">
-            {projectBars.filter((b) => b.status === 'StoredInYard').length} lưu bãi ·{' '}
-            {projectBars.filter((b) => b.status === 'Dispatched').length} chờ lắp
-          </p>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <p className="text-xs font-medium text-slate-500">Đã lắp đặt ra tuyến</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums font-mono">
-            {installedCount}
-            <span className="text-sm font-normal text-slate-500 ml-1">thanh LWR</span>
-          </p>
-          <p className="text-xs text-slate-500 mt-1 tabular-nums">
-            Tổng {(installedCount * activeProject.config.lwrLengthM).toLocaleString('vi-VN')} m ray đơn
-          </p>
-        </div>
-      </div>
-
-      {/* Mục 2: Quy trình tổng thể 9 công đoạn */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-slate-100">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Quy trình công nghệ nhà máy hàn ray cố định (FBW)
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Máy hàn cố định kẹp nấm ray và đế ray · Các công đoạn mài tự động được lược bỏ khi nhập liệu quản lý
-            </p>
+        {/* Mục 2: Quy trình tổng thể 9 công đoạn */}
+        <section className="bg-white border border-slate-200 rounded-lg p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-slate-100">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Quy trình sản xuất
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Từ tiếp nhận ray 25 m đến lắp đặt trên tuyến
+              </p>
+            </div>
           </div>
-          <span className="text-xs text-slate-500 font-mono">
-            6 công đoạn quản lý · 3 công đoạn mài tự động
-          </span>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-9 gap-2.5 mt-4">
-          {PROCESS_STAGES.map((stage) => {
-            const interactive = stage.managed && stage.tab;
-            return (
-              <button
-                key={stage.step}
-                type="button"
-                disabled={!interactive}
-                onClick={() => interactive && stage.tab && onNavigateTab(stage.tab)}
-                className={`text-left p-3 rounded-md border transition-colors ${
-                  stage.managed
-                    ? 'bg-slate-50/70 border-slate-200 hover:border-blue-500 hover:bg-blue-50/40 cursor-pointer'
-                    : 'bg-slate-50/30 border-dashed border-slate-200 text-slate-400 cursor-default'
-                }`}
-              >
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className={stage.managed ? 'font-semibold text-blue-700' : 'text-slate-400'}>
-                    {stage.step}
-                  </span>
-                  {stage.managed && <ArrowRight className="w-3.5 h-3.5 text-slate-400" />}
-                </div>
-                <p
-                  className={`text-xs font-semibold mt-1.5 leading-snug ${
-                    stage.managed ? 'text-slate-900' : 'text-slate-400 line-through decoration-slate-300'
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 mt-4">
+            {PROCESS_STAGES.map((stage) => {
+              const interactive = stage.managed && stage.tab;
+              return (
+                <button
+                  key={stage.step}
+                  type="button"
+                  disabled={!interactive}
+                  onClick={() => interactive && stage.tab && onNavigateTab(stage.tab)}
+                  className={`text-left p-3 rounded-md border transition-colors ${
+                    stage.managed
+                      ? 'bg-slate-50/70 border-slate-200 hover:border-blue-500 hover:bg-blue-50/40 cursor-pointer'
+                      : 'bg-slate-50/30 border-dashed border-slate-200 text-slate-400 cursor-default'
                   }`}
                 >
-                  {stage.name}
-                </p>
-                <p className="text-[11px] text-slate-500 mt-1 leading-snug">{stage.note}</p>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className={stage.managed ? 'font-semibold text-blue-700' : 'text-slate-400'}>
+                      {stage.step}
+                    </span>
+                    {stage.managed && <ArrowRight className="w-3.5 h-3.5 text-slate-400" />}
+                  </div>
+                  <p
+                    className={`text-xs font-semibold mt-1.5 leading-snug ${
+                      stage.managed ? 'text-slate-900' : 'text-slate-600'
+                    }`}
+                  >
+                    {stage.name}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-1 leading-snug">{stage.note}</p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
       {/* Mục 4 & Mục 5: Cơ chế gán máy kích hoạt Module & Cấu hình tham số */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Mục 4: Tích hợp lựa chọn Module theo danh sách Máy hàn */}
-        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between">
+        <section className="xl:col-span-5 bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
               <Settings2 className="w-4 h-4 text-slate-700" />
@@ -256,7 +236,7 @@ export const OverviewAndConfigView: React.FC<OverviewAndConfigViewProps> = ({
         </section>
 
         {/* Mục 5: Cấu hình tham số bãi chứa, chiều dài thanh LWR & ngưỡng Camera AI */}
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5">
+        <section className="xl:col-span-7 bg-white border border-slate-200 rounded-lg p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <Sliders className="w-4 h-4 text-slate-700" />
@@ -264,7 +244,7 @@ export const OverviewAndConfigView: React.FC<OverviewAndConfigViewProps> = ({
                 Thông số thiết kế bãi chứa & thanh LWR
               </h3>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -299,6 +279,24 @@ export const OverviewAndConfigView: React.FC<OverviewAndConfigViewProps> = ({
           </div>
 
           <form onSubmit={handleSubmitConfig} className="mt-4 space-y-4">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={saving || form.yard25mCount >= 8}
+                onClick={() => setForm((current) => ({ ...current, yard25mCount: current.yard25mCount + 1 }))}
+                className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-50"
+              >
+                <Plus className="w-4 h-4" /> Thêm bãi ray 25m
+              </button>
+              <button
+                type="button"
+                disabled={saving || form.yardLwrCount >= 6}
+                onClick={() => setForm((current) => ({ ...current, yardLwrCount: current.yardLwrCount + 1 }))}
+                className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 disabled:opacity-50"
+              >
+                <Plus className="w-4 h-4" /> Thêm bãi ray LWR
+              </button>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">

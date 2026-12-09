@@ -3,12 +3,16 @@ import { ArrowDownToLine, Truck } from 'lucide-react';
 import {
   calculateYardCapacity,
   type AppSnapshot,
+  type LwrBar,
   type LwrStatus,
   type Project,
 } from '../types/rail';
 import { RailStackCrossSection } from './RailStackCrossSection';
+import { AddNewButton } from './AddNewButton';
 
 interface LwrYardViewProps {
+  onAddBar: () => void;
+  onAddInstallation: () => void;
   snapshot: AppSnapshot;
   activeProject: Project;
   onTransferLwr: (
@@ -26,6 +30,8 @@ const STATUS_LABEL: Record<LwrStatus, { text: string; tone: string }> = {
 };
 
 export const LwrYardView: React.FC<LwrYardViewProps> = ({
+  onAddBar,
+  onAddInstallation,
   snapshot,
   activeProject,
   onTransferLwr,
@@ -36,6 +42,30 @@ export const LwrYardView: React.FC<LwrYardViewProps> = ({
   const activeYard = yards.find((y) => y.id === selectedYardId) ?? yards[0];
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [transferForm, setTransferForm] = useState<'StoreInYard' | 'Dispatch' | null>(null);
+
+  function passedWeldCount(barId: string) {
+    return snapshot.welds.filter((w) =>
+      w.lwrBarId === barId && w.straightnessStatus === 'Pass' && w.ultrasonicStatus === 'Pass'
+    ).length;
+  }
+
+  const readyToStore = bars.filter((bar) =>
+    (bar.status === 'Welding' || bar.status === 'PendingQc') && passedWeldCount(bar.id) === bar.expectedWelds
+  );
+  const storedBars = bars.filter((bar) => bar.status === 'StoredInYard');
+  const tables: {
+    title: string;
+    rows: LwrBar[];
+    onAdd?: () => void;
+    action?: 'StoreInYard' | 'Dispatch';
+    candidates?: LwrBar[];
+  }[] = [
+    { title: 'Thanh LWR chưa nhập bãi', rows: bars.filter((bar) => bar.status === 'Welding' || bar.status === 'PendingQc'), onAdd: onAddBar },
+    { title: 'Thanh LWR đang lưu bãi', rows: storedBars, action: 'StoreInYard', candidates: activeYard ? readyToStore : [] },
+    { title: 'Thanh LWR đã xuất tuyến', rows: bars.filter((bar) => bar.status === 'Dispatched'), action: 'Dispatch', candidates: storedBars },
+    { title: 'Thanh LWR đã lắp đặt', rows: bars.filter((bar) => bar.status === 'Installed'), onAdd: onAddInstallation },
+  ];
 
   const totalStored = yards.reduce((s, y) => s + y.currentCount, 0);
   const totalReceived = yards.reduce((s, y) => s + y.totalReceived, 0);
@@ -49,6 +79,7 @@ export const LwrYardView: React.FC<LwrYardViewProps> = ({
         action,
         yardLwrId: action === 'StoreInYard' ? activeYard?.id : undefined,
       });
+      setTransferForm(null);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không thể chuyển trạng thái thanh LWR');
     } finally {
@@ -134,107 +165,143 @@ export const LwrYardView: React.FC<LwrYardViewProps> = ({
         />
       )}
 
+      {errorMsg && <p role="alert" className="text-xs font-medium text-red-700">{errorMsg}</p>}
+
       {/* Danh sách định danh từng thanh ray hàn dài LWR */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-slate-100">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">
-              Danh mục số nhận diện thanh ray dài LWR
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Bãi nhận đang chọn: <strong className="font-mono text-slate-800">{activeYard?.code ?? 'N/A'}</strong>
-            </p>
+      {tables.map(({ title, rows, onAdd, action, candidates }) => (
+        <section key={title} className="bg-white border border-slate-200 rounded-lg p-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                {title}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Bãi nhận đang chọn: <strong className="font-mono text-slate-800">{activeYard?.code ?? 'N/A'}</strong>
+              </p>
+            </div>
+            <AddNewButton
+              aria-label={`Thêm mới · ${title}`}
+              aria-expanded={action ? transferForm === action : undefined}
+              disabled={busyId !== null}
+              onClick={onAdd ?? (() => setTransferForm(transferForm === action ? null : action ?? null))}
+            />
           </div>
-          {errorMsg && <span className="text-xs font-medium text-red-700">{errorMsg}</span>}
-        </div>
 
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
-                <th className="py-2 pr-3">Số nhận diện LWR</th>
-                <th className="py-2 pr-3 text-right">Chiều dài</th>
-                <th className="py-2 pr-3 text-right">Mối hàn đạt</th>
-                <th className="py-2 pr-3">Trạng thái</th>
-                <th className="py-2 pr-3">Vị trí bãi</th>
-                <th className="py-2 text-right">Thao tác đầu vào / ra</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
-              {bars.map((bar) => {
-                const ws = snapshot.welds.filter((w) => w.lwrBarId === bar.id);
-                const passed = ws.filter(
-                  (w) => w.straightnessStatus === 'Pass' && w.ultrasonicStatus === 'Pass'
-                ).length;
-                const readyToStore =
-                  (bar.status === 'Welding' || bar.status === 'PendingQc') &&
-                  passed === bar.expectedWelds;
-                const yardObj = yards.find((y) => y.id === bar.yardLwrId);
-                const st = STATUS_LABEL[bar.status];
+          {action && transferForm === action && (
+            candidates?.length ? (
+              <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={(event) => {
+                event.preventDefault();
+                const barId = new FormData(event.currentTarget).get('barId');
+                if (typeof barId === 'string' && candidates.some((bar) => bar.id === barId)) {
+                  void handleAction(barId, action);
+                }
+              }}>
+                <label className="grid gap-1 text-xs font-medium text-slate-700">
+                  Thanh LWR
+                  <select name="barId" required defaultValue="" className="rounded-md border border-slate-300 px-3 py-2">
+                    <option value="" disabled>Chọn thanh LWR</option>
+                    {candidates.map((bar) => <option key={bar.id} value={bar.id}>{bar.identifier}</option>)}
+                  </select>
+                </label>
+                <AddNewButton type="submit" disabled={busyId !== null}>
+                  {action === 'StoreInYard' ? 'Nhập bãi' : 'Xuất tuyến'}
+                </AddNewButton>
+              </form>
+            ) : (
+              <p className="mt-3 text-xs text-slate-600">
+                {action === 'StoreInYard' && !activeYard ? 'Hãy cấu hình bãi nhận.' : 'Chưa có thanh LWR đủ điều kiện.'}
+              </p>
+            )
+          )}
 
-                return (
-                  <tr key={bar.id} className="hover:bg-slate-50">
-                    <td className="py-3 pr-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
-                      {bar.identifier}
-                    </td>
-                    <td className="py-3 pr-3 font-mono tabular-nums text-right text-slate-800 whitespace-nowrap">
-                      {bar.lengthM} m
-                    </td>
-                    <td className="py-3 pr-3 font-mono tabular-nums text-right whitespace-nowrap">
-                      <span
-                        className={
-                          passed === bar.expectedWelds
-                            ? 'font-semibold text-emerald-700'
-                            : 'text-amber-700'
-                        }
-                      >
-                        {passed} / {bar.expectedWelds}
-                      </span>
-                    </td>
-                    <td className={`py-3 pr-3 font-medium whitespace-nowrap ${st.tone}`}>
-                      {st.text}
-                    </td>
-                    <td className="py-3 pr-3 font-mono text-slate-600 whitespace-nowrap">
-                      {yardObj ? yardObj.code : '—'}
-                    </td>
-                    <td className="py-3 text-right whitespace-nowrap">
-                      {readyToStore && (
-                        <button
-                          type="button"
-                          disabled={busyId === bar.id}
-                          onClick={() => handleAction(bar.id, 'StoreInYard')}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded transition-colors"
+          <div className="mt-3 overflow-x-auto">
+            <table role="table" className="responsive-table w-full text-left border-collapse">
+              <thead role="rowgroup">
+                <tr role="row" className="border-b border-slate-200 text-xs font-medium text-slate-500">
+                  <th role="columnheader" className="py-2 pr-3">Số nhận diện LWR</th>
+                  <th role="columnheader" className="py-2 pr-3 text-right">Chiều dài</th>
+                  <th role="columnheader" className="py-2 pr-3 text-right">Mối hàn đạt</th>
+                  <th role="columnheader" className="py-2 pr-3">Trạng thái</th>
+                  <th role="columnheader" className="py-2 pr-3">Vị trí bãi</th>
+                  <th role="columnheader" className="py-2 text-right">Thao tác đầu vào / ra</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup" className="divide-y divide-slate-100 text-xs">
+                {rows.length === 0 && (
+                  <tr role="row"><td colSpan={6} className="py-3 text-slate-500">Chưa có dữ liệu.</td></tr>
+                )}
+                {rows.map((bar) => {
+                  const passed = passedWeldCount(bar.id);
+                  const canStore =
+                    (bar.status === 'Welding' || bar.status === 'PendingQc') &&
+                    passed === bar.expectedWelds;
+                  const yardObj = yards.find((y) => y.id === bar.yardLwrId);
+                  const st = STATUS_LABEL[bar.status];
+
+                  return (
+                    <tr role="row" key={bar.id} className="hover:bg-slate-50">
+                      <td role="cell" data-label="M? thanh LWR" className="py-3 pr-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                        {bar.identifier}
+                      </td>
+                      <td role="cell" data-label="Chi?u d?i" className="py-3 pr-3 font-mono tabular-nums text-right text-slate-800 whitespace-nowrap">
+                        {bar.lengthM} m
+                      </td>
+                      <td role="cell" data-label="M?i h?n ??t" className="py-3 pr-3 font-mono tabular-nums text-right whitespace-nowrap">
+                        <span
+                          className={
+                            passed === bar.expectedWelds
+                              ? 'font-semibold text-emerald-700'
+                              : 'text-amber-700'
+                          }
                         >
-                          <ArrowDownToLine className="w-3.5 h-3.5" /> Nhập vào {activeYard?.code}
-                        </button>
-                      )}
-                      {bar.status === 'StoredInYard' && (
-                        <button
-                          type="button"
-                          disabled={busyId === bar.id}
-                          onClick={() => handleAction(bar.id, 'Dispatch')}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-colors"
-                        >
-                          <Truck className="w-3.5 h-3.5" /> Xuất vận chuyển ra tuyến
-                        </button>
-                      )}
-                      {!readyToStore && bar.status !== 'StoredInYard' && (
-                        <span className="text-slate-400">
-                          {bar.status === 'Dispatched'
-                            ? 'Chờ gán lý trình lắp đặt'
-                            : bar.status === 'Installed'
-                              ? 'Hoàn tất lắp đặt'
-                              : 'Cần đủ mối hàn đạt QC'}
+                          {passed} / {bar.expectedWelds}
                         </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                      </td>
+                      <td role="cell" data-label="Tr?ng th?i" className={`py-3 pr-3 font-medium whitespace-nowrap ${st.tone}`}>
+                        {st.text}
+                      </td>
+                      <td role="cell" data-label="V? tr? b?i" className="py-3 pr-3 font-mono text-slate-600 whitespace-nowrap">
+                        {yardObj ? yardObj.code : '—'}
+                      </td>
+                      <td role="cell" data-label="Thao t?c" data-wide className="py-3 text-right whitespace-nowrap">
+                        {canStore && (
+                          <button
+                            type="button"
+                            disabled={busyId !== null}
+                            onClick={() => handleAction(bar.id, 'StoreInYard')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded transition-colors"
+                          >
+                            <ArrowDownToLine className="w-3.5 h-3.5" /> Thêm vào bãi {activeYard?.code}
+                          </button>
+                        )}
+                        {bar.status === 'StoredInYard' && (
+                          <button
+                            type="button"
+                            disabled={busyId !== null}
+                            onClick={() => handleAction(bar.id, 'Dispatch')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-colors"
+                          >
+                            <Truck className="w-3.5 h-3.5" /> Xuất vận chuyển ra tuyến
+                          </button>
+                        )}
+                        {!canStore && bar.status !== 'StoredInYard' && (
+                          <span className="text-slate-400">
+                            {bar.status === 'Dispatched'
+                              ? 'Chờ gán lý trình lắp đặt'
+                              : bar.status === 'Installed'
+                                ? 'Hoàn tất lắp đặt'
+                                : 'Cần đủ mối hàn đạt QC'}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
     </div>
   );
 };

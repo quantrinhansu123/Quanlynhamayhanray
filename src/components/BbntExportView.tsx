@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import type { AppSnapshot, Project } from '../types/rail';
+import { AddNewButton } from './AddNewButton';
 
 interface BbntExportViewProps {
+  onAddWeld: (barId: string) => void;
   snapshot: AppSnapshot;
   activeProject: Project;
 }
 
 export const BbntExportView: React.FC<BbntExportViewProps> = ({
+  onAddWeld,
   snapshot,
   activeProject,
 }) => {
@@ -78,15 +81,15 @@ export const BbntExportView: React.FC<BbntExportViewProps> = ({
     <div className="space-y-6">
       {/* Thanh chọn thanh LWR & thao tác xuất BBNT */}
       <div className="no-print bg-white border border-slate-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div>
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <div className="max-w-full">
             <label className="block text-[11px] font-medium text-slate-500">
               Chọn thanh ray hàn dài LWR để xuất BBNT (1 biên bản / 1 thanh LWR)
             </label>
             <select
               value={selectedBar?.id ?? ''}
               onChange={(e) => setSelectedBarId(e.target.value)}
-              className="mt-1 px-3 py-1.5 text-sm font-mono font-semibold border border-slate-300 rounded-md bg-white"
+              className="mt-1 max-w-full px-3 py-1.5 text-sm font-mono font-semibold border border-slate-300 rounded-md bg-white"
             >
               {projectBars.map((bar) => {
                 const ws = snapshot.welds.filter((w) => w.lwrBarId === bar.id);
@@ -103,7 +106,7 @@ export const BbntExportView: React.FC<BbntExportViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleExportCsv}
@@ -125,8 +128,8 @@ export const BbntExportView: React.FC<BbntExportViewProps> = ({
 
       {/* Bản xem trước Biên bản nghiệm thu chuẩn */}
       {selectedBar && (
-        <article className="print-only-sheet bg-white border border-slate-200 rounded-lg p-8 max-w-5xl mx-auto text-slate-900">
-          <div className="grid grid-cols-2 gap-4 text-center pb-5 border-b border-slate-300">
+        <article className="print-only-sheet bg-white border border-slate-200 rounded-lg p-4 sm:p-8 max-w-5xl mx-auto text-slate-900">
+          <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 text-center pb-5 border-b border-slate-300">
             <div className="text-left">
               <p className="text-xs font-semibold text-slate-700">
                 DỰ ÁN: {activeProject.name.toUpperCase()}
@@ -194,59 +197,66 @@ export const BbntExportView: React.FC<BbntExportViewProps> = ({
             </div>
           </div>
 
+          <div className="no-print mb-3 flex justify-end">
+            <AddNewButton
+              aria-label="Thêm mới mối hàn cho biên bản"
+              disabled={barWelds.length >= selectedBar.expectedWelds}
+              onClick={() => onAddWeld(selectedBar.id)}
+            />
+          </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse border border-slate-300 text-xs">
-              <thead>
-                <tr className="bg-slate-100 text-slate-700">
-                  <th className="border border-slate-300 px-2.5 py-2 text-center">STT</th>
-                  <th className="border border-slate-300 px-2.5 py-2">Mã mối hàn</th>
-                  <th className="border border-slate-300 px-2.5 py-2">Nguồn ghi</th>
-                  <th className="border border-slate-300 px-2.5 py-2 text-right">Lực kẹp (kN)</th>
-                  <th className="border border-slate-300 px-2.5 py-2 text-right">Dòng hàn (A)</th>
-                  <th className="border border-slate-300 px-2.5 py-2 text-right">Chồn (mm)</th>
-                  <th className="border border-slate-300 px-2.5 py-2 text-center">Độ thẳng</th>
-                  <th className="border border-slate-300 px-2.5 py-2 text-center">Siêu âm NDT</th>
-                  <th className="border border-slate-300 px-2.5 py-2 text-center">Kết luận</th>
+            <table role="table" className="responsive-table w-full text-left border-collapse border border-slate-300 text-xs">
+              <thead role="rowgroup">
+                <tr role="row" className="bg-slate-100 text-slate-700">
+                  <th role="columnheader" className="border border-slate-300 px-2.5 py-2 text-center">STT</th>
+                  <th role="columnheader" className="border border-slate-300 px-2.5 py-2">Mã mối hàn</th>
+                  <th role="columnheader" className="border border-slate-300 px-2.5 py-2">Nguồn ghi</th>
+                  <th role="columnheader" className="border border-slate-300 px-2.5 py-2 text-right">Lực kẹp (kN)</th>
+                  <th role="columnheader" className="border border-slate-300 px-2.5 py-2 text-right">Dòng hàn (A)</th>
+                  <th role="columnheader" className="border border-slate-300 px-2.5 py-2 text-right">Chồn (mm)</th>
+                  <th role="columnheader" className="border border-slate-300 px-2.5 py-2 text-center">Độ thẳng</th>
+                  <th role="columnheader" className="border border-slate-300 px-2.5 py-2 text-center">Siêu âm NDT</th>
+                  <th role="columnheader" className="border border-slate-300 px-2.5 py-2 text-center">Kết luận</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {barWelds.map((w) => {
                   const ok = w.straightnessStatus === 'Pass' && w.ultrasonicStatus === 'Pass';
                   return (
-                    <tr key={w.id}>
-                      <td className="border border-slate-300 px-2.5 py-1.5 text-center font-mono tabular-nums">
+                    <tr role="row" key={w.id}>
+                      <td role="cell" data-label="STT" className="border border-slate-300 px-2.5 py-1.5 text-center font-mono tabular-nums">
                         {w.sequenceNo}
                       </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5 font-mono font-semibold">
+                      <td role="cell" data-label="M? m?i h?n" className="border border-slate-300 px-2.5 py-1.5 font-mono font-semibold">
                         {w.weldCode}
                       </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5">
+                      <td role="cell" data-label="Ngu?n ghi" className="border border-slate-300 px-2.5 py-1.5">
                         {w.sourceMode === 'CameraAi' ? 'Camera AI' : 'Thủ công'}
                       </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono tabular-nums">
+                      <td role="cell" data-label="L?c k?p (kN)" className="border border-slate-300 px-2.5 py-1.5 text-right font-mono tabular-nums">
                         {w.clampForceKn}
                       </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono tabular-nums">
+                      <td role="cell" data-label="D?ng h?n (A)" className="border border-slate-300 px-2.5 py-1.5 text-right font-mono tabular-nums">
                         {w.weldCurrentA.toLocaleString('vi-VN')}
                       </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5 text-right font-mono tabular-nums">
+                      <td role="cell" data-label="Ch?n (mm)" className="border border-slate-300 px-2.5 py-1.5 text-right font-mono tabular-nums">
                         {w.upsetDistanceMm.toFixed(1)}
                       </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5 text-center font-mono tabular-nums">
+                      <td role="cell" data-label="?? th?ng" className="border border-slate-300 px-2.5 py-1.5 text-center font-mono tabular-nums">
                         {w.straightnessStatus === 'Pass'
                           ? `Đạt (${w.straightnessDevMm ?? 0.14}mm)`
                           : w.straightnessStatus === 'Fail'
                             ? 'Không đạt'
                             : 'Chờ'}
                       </td>
-                      <td className="border border-slate-300 px-2.5 py-1.5 text-center">
+                      <td role="cell" data-label="Si?u ?m NDT" className="border border-slate-300 px-2.5 py-1.5 text-center">
                         {w.ultrasonicStatus === 'Pass'
                           ? 'Đạt'
                           : w.ultrasonicStatus === 'Fail'
                             ? 'Không đạt'
                             : 'Chờ'}
                       </td>
-                      <td
+                      <td role="cell" data-label="K?t lu?n"
                         className={`border border-slate-300 px-2.5 py-1.5 text-center font-semibold ${
                           ok ? 'text-emerald-700' : 'text-amber-700'
                         }`}
@@ -261,7 +271,7 @@ export const BbntExportView: React.FC<BbntExportViewProps> = ({
           </div>
 
           {/* Khung ký xác nhận */}
-          <div className="grid grid-cols-3 gap-6 mt-8 pt-4 text-center text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-6 mt-8 pt-4 text-center text-xs">
             <div>
               <p className="font-semibold">ĐẠI DIỆN NHÀ MÁY HÀN RAY</p>
               <p className="text-slate-500 mt-0.5">(Ký, ghi rõ họ tên)</p>

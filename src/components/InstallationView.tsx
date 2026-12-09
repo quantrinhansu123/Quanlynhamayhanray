@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MapPin, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import {
   formatChainage,
   type AppSnapshot,
@@ -8,6 +8,7 @@ import {
 } from '../types/rail';
 
 interface InstallationViewProps {
+  initiallyAdding?: boolean;
   snapshot: AppSnapshot;
   activeProject: Project;
   onCreateInstallation: (payload: {
@@ -21,6 +22,7 @@ interface InstallationViewProps {
 }
 
 export const InstallationView: React.FC<InstallationViewProps> = ({
+  initiallyAdding = false,
   snapshot,
   activeProject,
   onCreateInstallation,
@@ -41,6 +43,7 @@ export const InstallationView: React.FC<InstallationViewProps> = ({
   const [startChainageM, setStartChainageM] = useState<number>(12500);
   const [installedBy, setInstalledBy] = useState('Đội lắp ray số 01 — KS. Đỗ Mạnh Hùng');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [adding, setAdding] = useState(initiallyAdding);
   const [busy, setBusy] = useState(false);
 
   const chosenBar = installableBars.find((b) => b.id === lwrBarId) ?? installableBars[0];
@@ -59,7 +62,7 @@ export const InstallationView: React.FC<InstallationViewProps> = ({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!chosenBar) return;
+    if (!chosenBar || busy) return;
     setErrorMsg(null);
     setBusy(true);
     try {
@@ -72,6 +75,7 @@ export const InstallationView: React.FC<InstallationViewProps> = ({
         installedBy,
       });
       setStartChainageM(startChainageM + chosenBar.lengthM);
+      setAdding(false);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Lỗi gán lý trình lắp đặt');
     } finally {
@@ -167,21 +171,27 @@ export const InstallationView: React.FC<InstallationViewProps> = ({
         </div>
       </section>
 
-      {/* Form gán lý trình đầu + chiều dài & Bảng lịch sử lắp đặt */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-            <MapPin className="w-4 h-4 text-slate-700" />
+      <div className="space-y-6">
+        <section className="bg-white border border-slate-200 rounded-lg p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <h3 className="text-sm font-semibold text-slate-900">
-              Đặt lý trình lắp đặt thanh LWR
+              Danh sách các thanh LWR đã lắp đặt trên tuyến
             </h3>
+            <span className="text-xs font-mono text-slate-500 tabular-nums">
+              {installations.length} thanh
+            </span>
+            <button type="button" disabled={!chosenBar || busy} aria-expanded={adding}
+              onClick={() => { setErrorMsg(null); setAdding(!adding); }}
+              className="ml-auto inline-flex items-center gap-1 rounded-md bg-blue-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+              <Plus className="w-4 h-4" /> {adding ? 'Đóng form' : 'Thêm mới'}
+            </button>
           </div>
 
           {installableBars.length === 0 ? (
             <p className="text-xs text-slate-500 mt-4 leading-relaxed">
               Chưa có thanh LWR nào ở trạng thái lưu bãi hoặc đã xuất tuyến. Vui lòng hoàn tất nghiệm thu và chuyển thanh LWR vào bãi ở phân hệ Bãi ray dài LWR.
             </p>
-          ) : (
+          ) : adding && (
             <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">
@@ -200,7 +210,7 @@ export const InstallationView: React.FC<InstallationViewProps> = ({
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="workspace-form-grid grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">Tuyến / Nhánh</label>
                   <select
@@ -225,7 +235,7 @@ export const InstallationView: React.FC<InstallationViewProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="workspace-form-grid grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
                     Lý trình đầu (mét)
@@ -279,49 +289,41 @@ export const InstallationView: React.FC<InstallationViewProps> = ({
               </button>
             </form>
           )}
-        </section>
-
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5">
-          <div className="flex items-baseline justify-between pb-3 border-b border-slate-100">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Danh sách các thanh LWR đã lắp đặt trên tuyến
-            </h3>
-            <span className="text-xs font-mono text-slate-500 tabular-nums">
-              {installations.length} thanh
-            </span>
-          </div>
 
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
-                  <th className="py-2 pr-3">Mã thanh LWR</th>
-                  <th className="py-2 pr-3">Tuyến / Làn</th>
-                  <th className="py-2 pr-3 text-right">Lý trình đầu</th>
-                  <th className="py-2 pr-3 text-right">Chiều dài</th>
-                  <th className="py-2 pr-3 text-right">Lý trình cuối</th>
-                  <th className="py-2">Đơn vị thi công</th>
+            <table role="table" className="responsive-table w-full text-left border-collapse">
+              <thead role="rowgroup">
+                <tr role="row" className="border-b border-slate-200 text-xs font-medium text-slate-500">
+                  <th role="columnheader" className="py-2 pr-3">Mã thanh LWR</th>
+                  <th role="columnheader" className="py-2 pr-3">Tuyến / Làn</th>
+                  <th role="columnheader" className="py-2 pr-3 text-right">Lý trình đầu</th>
+                  <th role="columnheader" className="py-2 pr-3 text-right">Chiều dài</th>
+                  <th role="columnheader" className="py-2 pr-3 text-right">Lý trình cuối</th>
+                  <th role="columnheader" className="py-2">Đơn vị thi công</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
+              <tbody role="rowgroup" className="divide-y divide-slate-100 text-xs">
+                {installations.length === 0 && (
+                  <tr role="row"><td colSpan={6} className="py-3 text-slate-500">Chưa có thanh LWR đã lắp đặt.</td></tr>
+                )}
                 {installations.map((inst) => (
-                  <tr key={inst.id} className="hover:bg-slate-50">
-                    <td className="py-2.5 pr-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                  <tr role="row" key={inst.id} className="hover:bg-slate-50">
+                    <td role="cell" data-label="M? thanh LWR" className="py-2.5 pr-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
                       {inst.lwrIdentifier}
                     </td>
-                    <td className="py-2.5 pr-3 text-slate-700 whitespace-nowrap">
+                    <td role="cell" data-label="Tuy?n / L?n" className="py-2.5 pr-3 text-slate-700 whitespace-nowrap">
                       {inst.railSide === 'Left' ? 'Ray Trái' : 'Ray Phải'}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-900 whitespace-nowrap">
+                    <td role="cell" data-label="L? tr?nh ??u" className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-900 whitespace-nowrap">
                       {formatChainage(inst.startChainageM)}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-600 whitespace-nowrap">
+                    <td role="cell" data-label="Chi?u d?i" className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-600 whitespace-nowrap">
                       {inst.lengthM} m
                     </td>
-                    <td className="py-2.5 pr-3 font-mono tabular-nums text-right font-semibold text-blue-700 whitespace-nowrap">
+                    <td role="cell" data-label="L? tr?nh cu?i" className="py-2.5 pr-3 font-mono tabular-nums text-right font-semibold text-blue-700 whitespace-nowrap">
                       {formatChainage(inst.endChainageM)}
                     </td>
-                    <td className="py-2.5 text-slate-600">{inst.installedBy}</td>
+                    <td role="cell" data-label="??n v? thi c?ng" data-wide className="py-2.5 text-slate-600">{inst.installedBy}</td>
                   </tr>
                 ))}
               </tbody>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Pause, Play, Plus, Radio, Wrench } from 'lucide-react';
 import {
   evaluateCameraAiDualCondition,
@@ -6,10 +6,13 @@ import {
   type AppSnapshot,
   type Project,
 } from '../types/rail';
+import { AddNewButton } from './AddNewButton';
 
 interface WeldingLogViewProps {
   snapshot: AppSnapshot;
   activeProject: Project;
+  initialManualBarId?: string;
+  focusCreateBar?: boolean;
   onCreateLwr: (projectId: string, lengthM: number) => Promise<void>;
   onRecordManualWeld: (payload: {
     projectId: string;
@@ -38,6 +41,8 @@ interface WeldingLogViewProps {
 export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
   snapshot,
   activeProject,
+  initialManualBarId,
+  focusCreateBar,
   onCreateLwr,
   onRecordManualWeld,
   onCameraAiTrigger,
@@ -45,13 +50,20 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
   const projectBars = snapshot.lwrBars.filter((b) => b.projectId === activeProject.id);
   const weldingBars = projectBars.filter((b) => b.status === 'Welding' || b.status === 'PendingQc');
   const [selectedBarId, setSelectedBarId] = useState<string>(
-    weldingBars[0]?.id ?? projectBars[projectBars.length - 1]?.id ?? ''
+    initialManualBarId ?? weldingBars[0]?.id ?? projectBars[projectBars.length - 1]?.id ?? ''
   );
 
   const yards25 = snapshot.yards25m.filter((y) => y.projectId === activeProject.id);
   const activeFeeder = yards25.find((y) => y.isActiveFeeder) ?? yards25[0] ?? null;
 
-  const [inputMode, setInputMode] = useState<'camera' | 'manual'>('camera');
+  const [inputMode, setInputMode] = useState<'camera' | 'manual'>(initialManualBarId ? 'manual' : 'camera');
+  const inputPanel = useRef<HTMLElement>(null);
+  const createBarButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const target = focusCreateBar ? createBarButton.current : initialManualBarId ? inputPanel.current : null;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'center' });
+  }, [focusCreateBar, initialManualBarId]);
   const [newBarLength, setNewBarLength] = useState<number>(activeProject.config.lwrLengthM);
 
   // Manual form
@@ -74,6 +86,7 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
   const barWelds = snapshot.welds
     .filter((w) => w.lwrBarId === activeBar?.id)
     .sort((a, b) => b.sequenceNo - a.sequenceNo);
+  const barIsFull = !!activeBar && barWelds.length >= activeBar.expectedWelds;
 
   const previewEval = evaluateCameraAiDualCondition(
     thermalPeakC,
@@ -119,7 +132,7 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
 
   async function handleManualSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!activeBar) return;
+    if (!activeBar || barIsFull) return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -187,15 +200,15 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
     <div className="space-y-6">
       {/* Thanh chọn thanh LWR đang hàn & tạo thanh mới */}
       <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div>
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <div className="max-w-full">
             <label className="block text-[11px] font-medium text-slate-500">
               Thanh LWR đang hàn trên dây chuyền
             </label>
             <select
               value={activeBar?.id ?? ''}
               onChange={(e) => setSelectedBarId(e.target.value)}
-              className="mt-1 px-3 py-1.5 text-sm font-mono font-semibold border border-slate-300 rounded-md bg-white focus:outline-none focus:border-blue-600"
+              className="mt-1 max-w-full px-3 py-1.5 text-sm font-mono font-semibold border border-slate-300 rounded-md bg-white focus:outline-none focus:border-blue-600"
             >
               {projectBars.map((bar) => {
                 const cnt = snapshot.welds.filter((w) => w.lwrBarId === bar.id).length;
@@ -226,7 +239,7 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={newBarLength}
             onChange={(e) => setNewBarLength(Number(e.target.value))}
@@ -240,19 +253,20 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
           </select>
           <button
             type="button"
+            ref={createBarButton}
             onClick={() => onCreateLwr(activeProject.id, newBarLength)}
             className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
           >
-            <Plus className="w-3.5 h-3.5" /> Tạo thanh LWR mới
+            <Plus className="w-3.5 h-3.5" /> Thêm thanh LWR
           </button>
         </div>
       </div>
 
       {/* Bộ chọn chế độ nhập: Camera AI thời gian thực vs Nhập thủ công */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <section className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5">
+      <div className="space-y-6">
+        <section ref={inputPanel} tabIndex={-1} className="scroll-mt-20 bg-white border border-slate-200 rounded-lg p-5" aria-label="Ghi nhận mối hàn">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md">
+            <div className="flex flex-wrap items-center gap-1 rounded-md bg-slate-100 p-1">
               <button
                 type="button"
                 onClick={() => setInputMode('camera')}
@@ -262,7 +276,7 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Camera className="w-3.5 h-3.5" /> Camera AI thời gian thực
+                <Camera className="w-3.5 h-3.5" /> Camera AI
               </button>
               <button
                 type="button"
@@ -273,7 +287,7 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Wrench className="w-3.5 h-3.5" /> Nhập nhật ký thủ công
+                <Wrench className="w-3.5 h-3.5" /> Nhập thủ công
               </button>
             </div>
 
@@ -471,7 +485,7 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
             </div>
           ) : (
             <form onSubmit={handleManualSubmit} className="mt-4 space-y-3.5">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="workspace-form-grid grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
                     Lực kẹp nấm-đế (kN)
@@ -558,12 +572,14 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
 
               <button
                 type="submit"
-                disabled={busy || !activeBar}
+                disabled={busy || !activeBar || barIsFull}
                 className="w-full py-2.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors disabled:opacity-60"
               >
                 {busy
                   ? 'Đang lưu mối hàn...'
-                  : `Ghi nhật ký mối hàn #${barWelds.length + 1} cho ${activeBar?.identifier ?? ''}`}
+                  : barIsFull
+                    ? `Thanh ${activeBar.identifier} đã đủ mối hàn`
+                    : `Thêm mối hàn #${barWelds.length + 1} cho ${activeBar?.identifier ?? ''}`}
               </button>
             </form>
           )}
@@ -582,7 +598,7 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
         </section>
 
         {/* Lịch sử nhận diện Camera AI */}
-        <section className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5">
+        <section className="bg-white border border-slate-200 rounded-lg p-5">
           <div className="flex items-baseline justify-between pb-3 border-b border-slate-100">
             <h3 className="text-sm font-semibold text-slate-900">
               Sự kiện cảm biến Camera AI
@@ -617,99 +633,117 @@ export const WeldingLogView: React.FC<WeldingLogViewProps> = ({
       </div>
 
       {/* Bảng nhật ký các mối hàn của thanh LWR đang chọn */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5">
-        <div className="flex items-baseline justify-between pb-3 border-b border-slate-100">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">
-              Nhật ký mối hàn thanh {activeBar?.identifier}
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-              Hiển thị {barWelds.length} / {activeBar?.expectedWelds ?? 0} mối hàn · Máy hàn cố định kẹp nấm & đế ray
-            </p>
+      {[
+        { mode: 'camera', title: 'Mối hàn từ Camera AI', rows: barWelds.filter((w) => w.sourceMode === 'CameraAi') },
+        { mode: 'manual', title: 'Mối hàn nhập thủ công', rows: barWelds.filter((w) => w.sourceMode === 'Manual') },
+      ].map(({ mode, title, rows }) => (
+        <section key={title} className="bg-white border border-slate-200 rounded-lg p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                {title} · {activeBar?.identifier}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                {rows.length} mối hàn
+              </p>
+            </div>
+            <AddNewButton
+              aria-label={`Thêm mới · ${title}`}
+              disabled={busy || !activeBar}
+              onClick={() => {
+                setInputMode(mode === 'camera' ? 'camera' : 'manual');
+                setFeedback(null);
+                inputPanel.current?.focus({ preventScroll: true });
+                inputPanel.current?.scrollIntoView({ block: 'start' });
+              }}
+            />
           </div>
-        </div>
 
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
-                <th className="py-2 pr-3">STT</th>
-                <th className="py-2 pr-3">Mã mối hàn</th>
-                <th className="py-2 pr-3">Nguồn nhập</th>
-                <th className="py-2 pr-3 text-right">Lực kẹp (kN)</th>
-                <th className="py-2 pr-3 text-right">Dòng hàn (A)</th>
-                <th className="py-2 pr-3 text-right">Chồn (mm)</th>
-                <th className="py-2 pr-3 text-right">Nhiệt / Gồ ghề</th>
-                <th className="py-2 pr-3">Độ thẳng</th>
-                <th className="py-2">Siêu âm</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
-              {barWelds.map((w) => (
-                <tr key={w.id} className="hover:bg-slate-50">
-                  <td className="py-2.5 pr-3 font-mono tabular-nums text-slate-500">
-                    {String(w.sequenceNo).padStart(2, '0')}
-                  </td>
-                  <td className="py-2.5 pr-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
-                    {w.weldCode}
-                  </td>
-                  <td className="py-2.5 pr-3 whitespace-nowrap text-slate-700">
-                    {w.sourceMode === 'CameraAi' ? 'Camera AI (Tự động)' : 'Nhập thủ công'}
-                  </td>
-                  <td className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-800">
-                    {w.clampForceKn}
-                  </td>
-                  <td className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-800">
-                    {w.weldCurrentA.toLocaleString('vi-VN')}
-                  </td>
-                  <td className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-800">
-                    {w.upsetDistanceMm.toFixed(1)}
-                  </td>
-                  <td className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-600 whitespace-nowrap">
-                    {w.thermalPeakC != null && w.surfaceRoughnessMm != null
-                      ? `${w.thermalPeakC}°C / ${w.surfaceRoughnessMm}mm`
-                      : '—'}
-                  </td>
-                  <td className="py-2.5 pr-3 whitespace-nowrap">
-                    <span
-                      className={
-                        w.straightnessStatus === 'Pass'
-                          ? 'font-medium text-emerald-700'
-                          : w.straightnessStatus === 'Fail'
-                            ? 'font-medium text-red-700'
-                            : 'text-amber-700'
-                      }
-                    >
-                      {w.straightnessStatus === 'Pass'
-                        ? `Đạt (${w.straightnessDevMm ?? 0.15}mm)`
-                        : w.straightnessStatus === 'Fail'
-                          ? 'Không đạt'
-                          : 'Chờ nghiệm thu'}
-                    </span>
-                  </td>
-                  <td className="py-2.5 whitespace-nowrap">
-                    <span
-                      className={
-                        w.ultrasonicStatus === 'Pass'
-                          ? 'font-medium text-emerald-700'
-                          : w.ultrasonicStatus === 'Fail'
-                            ? 'font-medium text-red-700'
-                            : 'text-amber-700'
-                      }
-                    >
-                      {w.ultrasonicStatus === 'Pass'
-                        ? 'Đạt (NDT)'
-                        : w.ultrasonicStatus === 'Fail'
-                          ? 'Không đạt'
-                          : 'Chờ siêu âm'}
-                    </span>
-                  </td>
+          <div className="mt-3 overflow-x-auto">
+            <table role="table" className="responsive-table w-full text-left border-collapse">
+              <thead role="rowgroup">
+                <tr role="row" className="border-b border-slate-200 text-xs font-medium text-slate-500">
+                  <th role="columnheader" className="py-2 pr-3">STT</th>
+                  <th role="columnheader" className="py-2 pr-3">Mã mối hàn</th>
+                  <th role="columnheader" className="py-2 pr-3">Nguồn nhập</th>
+                  <th role="columnheader" className="py-2 pr-3 text-right">Lực kẹp (kN)</th>
+                  <th role="columnheader" className="py-2 pr-3 text-right">Dòng hàn (A)</th>
+                  <th role="columnheader" className="py-2 pr-3 text-right">Chồn (mm)</th>
+                  <th role="columnheader" className="py-2 pr-3 text-right">Nhiệt / Gồ ghề</th>
+                  <th role="columnheader" className="py-2 pr-3">Độ thẳng</th>
+                  <th role="columnheader" className="py-2">Siêu âm</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              </thead>
+              <tbody role="rowgroup" className="divide-y divide-slate-100 text-xs">
+                {rows.length === 0 && (
+                  <tr role="row"><td colSpan={9} className="py-3 text-slate-500">Chưa có dữ liệu.</td></tr>
+                )}
+                {rows.map((w) => (
+                  <tr role="row" key={w.id} className="hover:bg-slate-50">
+                    <td role="cell" data-label="STT" className="py-2.5 pr-3 font-mono tabular-nums text-slate-500">
+                      {String(w.sequenceNo).padStart(2, '0')}
+                    </td>
+                    <td role="cell" data-label="M? m?i h?n" className="py-2.5 pr-3 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                      {w.weldCode}
+                    </td>
+                    <td role="cell" data-label="Ngu?n nh?p" className="py-2.5 pr-3 whitespace-nowrap text-slate-700">
+                      {w.sourceMode === 'CameraAi' ? 'Camera AI (Tự động)' : 'Nhập thủ công'}
+                    </td>
+                    <td role="cell" data-label="L?c k?p (kN)" className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-800">
+                      {w.clampForceKn}
+                    </td>
+                    <td role="cell" data-label="D?ng h?n (A)" className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-800">
+                      {w.weldCurrentA.toLocaleString('vi-VN')}
+                    </td>
+                    <td role="cell" data-label="Ch?n (mm)" className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-800">
+                      {w.upsetDistanceMm.toFixed(1)}
+                    </td>
+                    <td role="cell" data-label="Nhi?t / G? gh?" className="py-2.5 pr-3 font-mono tabular-nums text-right text-slate-600 whitespace-nowrap">
+                      {w.thermalPeakC != null && w.surfaceRoughnessMm != null
+                        ? `${w.thermalPeakC}°C / ${w.surfaceRoughnessMm}mm`
+                        : '—'}
+                    </td>
+                    <td role="cell" data-label="?? th?ng" className="py-2.5 pr-3 whitespace-nowrap">
+                      <span
+                        className={
+                          w.straightnessStatus === 'Pass'
+                            ? 'font-medium text-emerald-700'
+                            : w.straightnessStatus === 'Fail'
+                              ? 'font-medium text-red-700'
+                              : 'text-amber-700'
+                        }
+                      >
+                        {w.straightnessStatus === 'Pass'
+                          ? `Đạt (${w.straightnessDevMm ?? 0.15}mm)`
+                          : w.straightnessStatus === 'Fail'
+                            ? 'Không đạt'
+                            : 'Chờ nghiệm thu'}
+                      </span>
+                    </td>
+                    <td role="cell" data-label="Si?u ?m" className="py-2.5 whitespace-nowrap">
+                      <span
+                        className={
+                          w.ultrasonicStatus === 'Pass'
+                            ? 'font-medium text-emerald-700'
+                            : w.ultrasonicStatus === 'Fail'
+                              ? 'font-medium text-red-700'
+                              : 'text-amber-700'
+                        }
+                      >
+                        {w.ultrasonicStatus === 'Pass'
+                          ? 'Đạt (NDT)'
+                          : w.ultrasonicStatus === 'Fail'
+                            ? 'Không đạt'
+                            : 'Chờ siêu âm'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ))}
     </div>
   );
 };

@@ -17,6 +17,7 @@ import type {
 } from './src/types/rail.ts';
 import { getState, resetState, saveState } from './server/store.ts';
 import { buildZipArchive } from './server/zipBuilder.ts';
+import { PROJECT_FOLDERS } from './src/projectFolders.ts';
 
 const RUST_PROJECT_DIR = path.resolve(process.cwd(), 'rust-rail-welding');
 
@@ -68,9 +69,74 @@ async function startServer() {
   const app = express();
   app.use(express.json());
 
+  app.get('/api/project-folder', async (req, res) => {
+    const parts = typeof req.query.folder === 'string' ? req.query.folder.split('/') : [];
+    if (!PROJECT_FOLDERS.some((name) => name === parts[0]) ||
+        parts.some((part) => !part || part.startsWith('.') || /[\\:\x00]/.test(part))) {
+      res.sendStatus(404);
+      return;
+    }
+
+    try {
+      let directory = process.cwd();
+      for (const part of parts) {
+        directory = path.join(directory, part);
+        if (!(await fs.promises.lstat(directory)).isDirectory()) {
+          res.sendStatus(404);
+          return;
+        }
+      }
+
+      const entries = await fs.promises.readdir(directory, { withFileTypes: true });
+      res.json(entries
+        .filter((entry) => !entry.name.startsWith('.') && (entry.isDirectory() || entry.isFile()))
+        .map((entry) => ({ name: entry.name, isDirectory: entry.isDirectory() }))
+        .sort((a, b) => Number(b.isDirectory) - Number(a.isDirectory) || a.name.localeCompare(b.name)));
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      res.sendStatus(code === 'ENOENT' || code === 'ENOTDIR' ? 404 : 500);
+    }
+  });
+
   // 1. Lấy toàn bộ trạng thái hệ thống
   app.get('/api/state', (_req, res) => {
     res.json(getState());
+  });
+
+  app.post('/api/projects/:projectId/personnel', (req, res) => {
+    const state = getState();
+    const projectId = req.params.projectId;
+    if (!state.projects.some((project) => project.id === projectId)) {
+      res.status(404).json({ error: 'Không tìm thấy dự án.' });
+      return;
+    }
+
+    const { employeeCode, fullName, role } = req.body ?? {};
+    if (
+      typeof employeeCode !== 'string' || !employeeCode.trim() || employeeCode.trim().length > 30 ||
+      typeof fullName !== 'string' || !fullName.trim() || fullName.trim().length > 120 ||
+      typeof role !== 'string' || !role.trim() || role.trim().length > 100
+    ) {
+      res.status(400).json({ error: 'Vui lòng nhập mã nhân sự, họ tên và chức vụ hợp lệ.' });
+      return;
+    }
+
+    const code = employeeCode.trim().toUpperCase();
+    if (state.personnel.some((person) => person.projectId === projectId && person.employeeCode === code)) {
+      res.status(409).json({ error: 'Mã nhân sự đã tồn tại trong dự án.' });
+      return;
+    }
+
+    const person = {
+      id: uid('staff'),
+      projectId,
+      employeeCode: code,
+      fullName: fullName.trim(),
+      role: role.trim(),
+    };
+    const updatedState = { ...state, personnel: [...state.personnel, person] };
+    saveState(updatedState);
+    res.status(201).json({ person, state: updatedState });
   });
 
   // Reset dữ liệu mẫu
